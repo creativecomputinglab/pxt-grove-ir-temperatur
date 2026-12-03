@@ -2,8 +2,9 @@
  * MakeCode-Erweiterung für den Grove Digital Infrared Temperature Sensor
  * (Seeed Studio, Chip: Melexis MLX90615) – für Calliope mini V3 (und micro:bit).
  *
- * Anschluss: Grove-Buchse A0 (I2C) am Calliope mini.
- * Der Sensor kommuniziert per SMBus/I2C, Standardadresse 0x5B.
+ * Standard: Grove-Buchse A0 (Hardware-I2C, SDA = C20, SCL = C19).
+ * Hinweis: Der Platinen-Pin C20 heißt im MakeCode-Kern "DigitalPin.C18" (intern P20).
+ * Andere Pins (z.B. Grove A1 mit C16/C17) werden per Software-I2C angesteuert.
  */
 
 enum IRTempEinheit {
@@ -11,6 +12,47 @@ enum IRTempEinheit {
     Celsius = 0,
     //% block="°F"
     Fahrenheit = 1
+}
+
+/**
+ * Pins mit den Namen, wie sie auf dem Calliope mini V3 aufgedruckt sind.
+ * Die Zahlen sind die internen Pin-IDs aus dem MakeCode-Kern (DigitalPin).
+ */
+enum IRTempPin {
+    //% block="C20 (SDA, A0)"
+    C20 = 25,
+    //% block="C19 (SCL, A0)"
+    C19 = 24,
+    //% block="C16 (A1)"
+    C16 = 9,
+    //% block="C17 (A1)"
+    C17 = 15,
+    //% block="P0"
+    P0 = 19,
+    //% block="P1"
+    P1 = 7,
+    //% block="P2"
+    P2 = 8,
+    //% block="P3"
+    P3 = 23,
+    //% block="C4"
+    C4 = 10,
+    //% block="C5"
+    C5 = 11,
+    //% block="C6"
+    C6 = 17,
+    //% block="C7"
+    C7 = 20,
+    //% block="C8"
+    C8 = 21,
+    //% block="C9"
+    C9 = 22,
+    //% block="C10"
+    C10 = 16,
+    //% block="C11"
+    C11 = 14,
+    //% block="C12"
+    C12 = 13
 }
 
 //% color="#e6563a" weight=90 icon="" block="IR-Temperatur"
@@ -24,6 +66,125 @@ namespace groveIRTemperatur {
 
     /** Rückgabewert, wenn der Sensor nicht antwortet */
     export const FEHLERWERT = -999
+
+    // Pins: Standard ist der Hardware-I2C-Bus (Grove A0: SDA = C20, im Kern DigitalPin.C18)
+    let pinSDA = DigitalPin.C18
+    let pinSCL = DigitalPin.C19
+    let softwareI2C = false
+
+    /**
+     * Legt fest, an welchen Pins der Sensor angeschlossen ist.
+     * Grove A0 (I2C): SDA C20, SCL C19 – das ist der Standard, der Block ist dann nicht nötig.
+     * Bei anderen Pins (z.B. Grove A1: C16/C17) wird Software-I2C verwendet.
+     * Kommen keine Werte, SDA und SCL vertauschen.
+     * @param sda Datenleitung (Grove: weißes Kabel), z.B. IRTempPin.C20
+     * @param scl Taktleitung (Grove: gelbes Kabel), z.B. IRTempPin.C19
+     */
+    //% blockId=groveirtemp_pins
+    //% block="IR-Temperatursensor an SDA %sda SCL %scl"
+    //% sda.defl=IRTempPin.C20 scl.defl=IRTempPin.C19
+    //% sda.fieldEditor="gridpicker" sda.fieldOptions.columns=4
+    //% scl.fieldEditor="gridpicker" scl.fieldOptions.columns=4
+    //% weight=110
+    export function setzePins(sda: IRTempPin, scl: IRTempPin): void {
+        pinSDA = <DigitalPin><number>sda
+        pinSCL = <DigitalPin><number>scl
+        softwareI2C = !(sda == IRTempPin.C20 && scl == IRTempPin.C19)
+        if (softwareI2C) {
+            pins.setPull(pinSDA, PinPullMode.PullUp)
+            pins.setPull(pinSCL, PinPullMode.PullUp)
+            loslassen(pinSDA)
+            loslassen(pinSCL)
+        }
+    }
+
+    // ---------- Software-I2C (Open-Drain-Nachbildung) ----------
+
+    // Leitung freigeben: Pin als Eingang -> Pull-up zieht auf HIGH
+    function loslassen(pin: DigitalPin): number {
+        return pins.digitalReadPin(pin)
+    }
+
+    // Leitung aktiv auf LOW ziehen
+    function ziehen(pin: DigitalPin): void {
+        pins.digitalWritePin(pin, 0)
+    }
+
+    // SCL freigeben und warten, falls der Sensor den Takt festhält (Clock Stretching)
+    function sclHoch(): void {
+        let n = 0
+        while (loslassen(pinSCL) == 0 && n < 100) {
+            control.waitMicros(10)
+            n++
+        }
+    }
+
+    function swStart(): void {
+        loslassen(pinSDA)
+        sclHoch()
+        ziehen(pinSDA)
+        ziehen(pinSCL)
+    }
+
+    function swStop(): void {
+        ziehen(pinSDA)
+        sclHoch()
+        loslassen(pinSDA)
+    }
+
+    // Sendet ein Byte, gibt true zurück, wenn der Sensor quittiert (ACK)
+    function swSchreibeByte(wert: number): boolean {
+        for (let i = 7; i >= 0; i--) {
+            if ((wert >> i) & 1) loslassen(pinSDA)
+            else ziehen(pinSDA)
+            sclHoch()
+            ziehen(pinSCL)
+        }
+        loslassen(pinSDA)
+        sclHoch()
+        const ack = loslassen(pinSDA) == 0
+        ziehen(pinSCL)
+        return ack
+    }
+
+    function swLeseByte(bestaetigen: boolean): number {
+        let wert = 0
+        loslassen(pinSDA)
+        for (let i = 0; i < 8; i++) {
+            sclHoch()
+            wert = (wert << 1) | loslassen(pinSDA)
+            ziehen(pinSCL)
+        }
+        if (bestaetigen) ziehen(pinSDA)
+        else loslassen(pinSDA)
+        sclHoch()
+        ziehen(pinSCL)
+        loslassen(pinSDA)
+        return wert
+    }
+
+    // SMBus "Read Word" per Software-I2C: liefert [LSB, MSB, PEC] oder null
+    function swLeseWort(register: number): number[] {
+        swStart()
+        let ok = swSchreibeByte(adresse << 1)
+        ok = ok && swSchreibeByte(register)
+        if (!ok) {
+            swStop()
+            return null
+        }
+        swStart() // Repeated Start
+        if (!swSchreibeByte((adresse << 1) | 1)) {
+            swStop()
+            return null
+        }
+        const lsb = swLeseByte(true)
+        const msb = swLeseByte(true)
+        const pec = swLeseByte(false)
+        swStop()
+        return [lsb, msb, pec]
+    }
+
+    // ---------- Gemeinsame Logik ----------
 
     /**
      * CRC-8 (Polynom 0x07), wie im SMBus-Standard für die Prüfsumme (PEC).
@@ -49,16 +210,33 @@ namespace groveIRTemperatur {
      */
     function leseRoh(register: number): number {
         for (let versuch = 0; versuch < 3; versuch++) {
-            // Befehl senden, ohne STOP (Repeated Start)
-            pins.i2cWriteNumber(adresse, register, NumberFormat.UInt8LE, true)
-            const antwort = pins.i2cReadBuffer(adresse, 3, false)
-            const lsb = antwort[0]
-            const msb = antwort[1]
-            const pec = antwort[2]
-            const erwartet = crc8([adresse << 1, register, (adresse << 1) | 1, lsb, msb])
-            // Bit 15 ist beim MLX90615 ein Fehler-Flag
-            if (pec == erwartet && (msb & 0x80) == 0) {
-                return (msb << 8) | lsb
+            let lsb = 0
+            let msb = 0
+            let pec = 0
+            let gelesen = false
+            if (softwareI2C) {
+                const daten = swLeseWort(register)
+                if (daten) {
+                    lsb = daten[0]
+                    msb = daten[1]
+                    pec = daten[2]
+                    gelesen = true
+                }
+            } else {
+                // Befehl senden, ohne STOP (Repeated Start)
+                pins.i2cWriteNumber(adresse, register, NumberFormat.UInt8LE, true)
+                const antwort = pins.i2cReadBuffer(adresse, 3, false)
+                lsb = antwort[0]
+                msb = antwort[1]
+                pec = antwort[2]
+                gelesen = true
+            }
+            if (gelesen) {
+                const erwartet = crc8([adresse << 1, register, (adresse << 1) | 1, lsb, msb])
+                // Bit 15 ist beim MLX90615 ein Fehler-Flag
+                if (pec == erwartet && (msb & 0x80) == 0) {
+                    return (msb << 8) | lsb
+                }
             }
             basic.pause(5)
         }
@@ -99,7 +277,7 @@ namespace groveIRTemperatur {
     }
 
     /**
-     * Prüft, ob der Sensor am I2C-Bus antwortet.
+     * Prüft, ob der Sensor antwortet.
      */
     //% blockId=groveirtemp_verbunden
     //% block="IR-Temperatursensor verbunden"
