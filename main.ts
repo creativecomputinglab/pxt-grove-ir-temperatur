@@ -1,6 +1,6 @@
 /**
  * MakeCode-Erweiterung für den Grove Digital Infrared Temperature Sensor
- * (Seeed Studio, Chip: Melexis MLX90615) – für Calliope mini V3 (und micro:bit).
+ * (Seeed Studio, Chip: Melexis MLX90615) – für Calliope mini V3.
  *
  * Anschluss: Grove-Buchse A0 (I2C) am Calliope mini.
  * Der Sensor kommuniziert per SMBus/I2C, Standardadresse 0x5B.
