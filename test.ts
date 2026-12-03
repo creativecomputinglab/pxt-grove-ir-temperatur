@@ -1,3 +1,5 @@
+// Pins festlegen (Standard: Grove A0 = SDA C20, SCL C19)
+groveIRTemperatur.setzePins(IRTempPin.C20, IRTempPin.C19)
 // Testprogramm: zeigt bei Knopf A die Objekttemperatur, bei Knopf B die Umgebungstemperatur
 if (!groveIRTemperatur.istVerbunden()) {
     basic.showIcon(IconNames.No)
