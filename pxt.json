@@ -1,7 +1,7 @@
 {
     "name": "grove-ir-temperatur",
     "version": "0.1.0",
-    "description": "Grove Digital Infrared Temperature Sensor (MLX90615) für Calliope mini V3",
+    "description": "Grove Digital Infrared Temperature Sensor (MLX90615) für Calliope mini V3 und micro:bit",
     "license": "MIT",
     "dependencies": {
         "core": "*"
