@@ -7,16 +7,13 @@ von Seeed Studio. Der Sensor misst berührungslos die Temperatur eines Objekts
 
 ## Anschluss
 
-Standard ist die linke Grove-Buchse **A0 (I2C)**: SDA = C20, SCL = C19.
-Dann ist kein zusätzlicher Block nötig.
+Den Sensor an die linke Grove-Buchse **A0 (I2C)** anschließen: SDA = C20, SCL = C19.
 
-Mit dem Block `IR-Temperatursensor an SDA … SCL …` kannst du andere Pins wählen,
-z.B. die Grove-Buchse **A1** (C16/C17). Für alle Pins außer C20/C19 verwendet die
-Erweiterung Software-I2C. Kommen keine Werte, SDA und SCL vertauschen.
+Andere Buchsen (z.B. A1 mit C16/C17) funktionieren nicht, denn der Calliope mini
+hat nur an A0 den I2C-Bus.
 
 ## Blöcke
 
-* `IR-Temperatursensor an SDA … SCL …` – Pins wählen (Block in „beim Start“ setzen)
 * `Objekttemperatur in °C/°F` – Temperatur des angepeilten Objekts
 * `Umgebungstemperatur in °C/°F` – Temperatur des Sensors selbst
 * `IR-Temperatursensor verbunden` – wahr, wenn der Sensor antwortet
